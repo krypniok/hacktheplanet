@@ -31,14 +31,11 @@ if hm_dateien:
     with open(hm_path, "r+b") as f:
         f.write(b"\x00" * groesse)
 
-# --- 2. RESSOURCEN & SEKTOREN AUFDECKEN ---
-dpst_dateien = [f for f in os.listdir(ziel_ordner) if f.endswith(".dpst")]
-if not dpst_dateien:
-    print(f"fehler: keine .dpst datei im ordner '{ordner}' gefunden!")
+# --- 2. MULTI-RESSOURCEN PATCHER + 100% QUALITÄT ---
+dateien = [f for f in os.listdir(ziel_ordner) if f.endswith(".dpst") or f.endswith(".dbst")]
+if not dateien:
+    print(f"fehler: keine ressourcendatei im ordner '{ordner}' gefunden!")
     sys.exit(1)
-
-path = os.path.join(ziel_ordner, dpst_dateien[0])
-print(f"[radar_booster] -> jage nebel des krieges in: {path}")
 
 interne_menge = ui_wert * 100
 b4 = (interne_menge & 0xff)
@@ -46,35 +43,49 @@ b3 = ((interne_menge >> 8) & 0xff)
 b2 = ((interne_menge >> 16) & 0xff)
 b1 = ((interne_menge >> 24) & 0xff)
 
-with open(path, "rb") as f:
-    data = bytearray(f.read())
-
-echte_namen = [
-    b"IronOre", b"CopperOre", b"IronSulfideOre", 
-    b"AluminiumOre", b"NickelOre", b"PotassiumChloride", 
-    b"Silica", b"Sulfur", b"UraniumOre", b"Water"
+# die bekannten alten dichte-flags, nach denen wir suchen
+bekannte_flags = [
+    b"\x33\x33\x33\x3f",  # erz (0.7)
+    b"\x00\x00\x40\x3f",  # wasser (0.5)
+    b"\x66\x66\x66\x3f"   # schwefel (0.9)
 ]
 
-# wir manipulieren alle vorhandenen und decken gleichzeitig das gitter auf
-for name in echte_namen:
-    for m in re.finditer(re.escape(name), data):
-        start = m.end()
-        for offset in range(15):
-            pos = start + offset
-            if pos + 8 <= len(data):
-                # wir brennen die sichtbarkeit (3f 80) und die menge ein
-                if data[pos+3] == 0x3f or data[pos+2] == 0x3f or data[pos+3] == 0x00:
-                    data[pos]   = 0x00
-                    data[pos+1] = 0x00
-                    data[pos+2] = 0x80
-                    data[pos+3] = 0x3f  # 100% qualität / voll sichtbar
-                    data[pos+4] = b4
-                    data[pos+5] = b3
-                    data[pos+6] = b2
-                    data[pos+7] = b1
-                    break
+for datei_name in dateien:
+    path = os.path.join(ziel_ordner, datei_name)
+    print(f"[radar_booster] -> infiltriere und maximiere qualität in: {path}")
 
-with open(path, "wb") as f:
-    f.write(data)
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
 
-print(f"[global_scan_erfolgreich] -> berge weg, unentdeckte adern erhellt und auf {ui_wert} fixiert!")
+    echte_namen = [
+        b"IronOre", b"CopperOre", b"IronSulfideOre", 
+        b"AluminiumOre", b"NickelOre", b"PotassiumChloride", 
+        b"Silica", b"Sulfur", b"UraniumOre", b"Water"
+    ]
+
+    for name in echte_namen:
+        for m in re.finditer(re.escape(name), data):
+            start = m.end()
+            
+            for offset in range(20):
+                pos = start + offset
+                if pos + 8 <= len(data):
+                    vier_bytes = bytes(data[pos:pos+4])
+                    if vier_bytes in bekannte_flags:
+                        # 1. QUALITÄT AUF 100% REINHEIT PUSHEN (float 1.0 = 00 00 80 3f)
+                        data[pos]   = 0x00
+                        data[pos+1] = 0x00
+                        data[pos+2] = 0x80
+                        data[pos+3] = 0x3f
+                        
+                        # 2. MENGE DIREKT DAHINTER INJEKTIEREN
+                        data[pos+4] = b4
+                        data[pos+5] = b3
+                        data[pos+6] = b2
+                        data[pos+7] = b1
+                        break
+
+    with open(path, "wb") as f:
+        f.write(data)
+
+print(f"\n[global_scan_erfolgreich] -> alles auf 5000 einheiten und exakt 100% qualität gepeitscht!")
